@@ -118,7 +118,7 @@ $("authsubmit").onclick=async()=>{
  if(!email||password.length<6){message("authmessage","Informe um e-mail válido e uma senha com pelo menos 6 caracteres.",true);return;}
  $("authsubmit").disabled=true;
  try{
-  const result=authMode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});
+  const result=authMode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password,options:{emailRedirectTo:"https://joaopedropassos17-blip.github.io/Motogestor/"}});
   if(result.error) throw result.error;
   if(authMode==="signup"&&!result.data.session){message("authmessage","Cadastro iniciado. Confira seu e-mail para confirmar a conta e depois faça login.");}
   else if(result.data.user){currentUser=result.data.user;await loadAll();}

@@ -1,27 +1,17 @@
-# MotoGestor — protótipo 0.1
+# MotoGestor 0.2
 
-Primeira versão funcional em formato PWA (aplicativo web instalável).
+Versão inicial conectada ao Supabase.
 
-## Recursos incluídos
-- Lançamento manual de ganhos (Uber, 99 e particular) e despesas.
-- Resumo diário e relatório mensal.
-- Meta de faturamento diária.
-- Controle de início e fim de jornada.
-- Registro de abastecimentos e manutenções com odômetro.
-- Exportação de backup JSON.
-- Armazenamento local no navegador.
+## Publicação
+Substitua no repositório GitHub os arquivos `index.html`, `manifest.json` e `sw.js` pelos desta pasta. Aguarde a publicação do GitHub Pages e atualize o site.
 
-## Limitações importantes
-- Os dados ficam somente neste navegador/aparelho; não há login nem sincronização em nuvem.
-- Não existe integração automática com Uber ou 99.
-- Valores e relatórios dependem dos lançamentos informados pelo usuário.
-- Ainda não está publicado na App Store ou Google Play.
+## Banco
+Esta versão usa as tabelas `entries`, `shifts`, `vehicle_records` e `user_settings` e as políticas RLS criadas no projeto Supabase.
 
-## Como testar
-1. Hospede os arquivos em um serviço HTTPS estático (por exemplo, GitHub Pages).
-2. Abra o endereço publicado no Safari do iPhone.
-3. Toque em Compartilhar > Adicionar à Tela de Início.
-4. Abra pelo ícone criado.
+## Segurança
+A chave `sb_publishable_` é uma chave pública de cliente. Nunca coloque `service_role`, chave `secret` ou senha do banco no navegador ou no GitHub. A proteção dos dados depende das políticas RLS; teste com duas contas diferentes antes de convidar usuários reais.
 
-## Próxima etapa recomendada
-Implementar contas de usuário, banco de dados remoto, sincronização, política de privacidade, segurança e testes antes de qualquer lançamento comercial.
+## Observações
+- A confirmação de e-mail pode estar ativa no Supabase. Nesse caso, confirme o e-mail antes do primeiro login.
+- O aplicativo ainda não possui integração automática com Uber ou 99.
+- Esta é uma versão inicial para testes, não uma versão pronta para lançamento comercial.

@@ -29,6 +29,7 @@ h2{font-size:18px;margin:0 0 13px}h3{font-size:15px;margin:0 0 8px}
 .empty{padding:22px 8px;text-align:center;color:var(--muted)}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 @media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.metric{font-size:21px}.formgrid{grid-template-columns:1fr}.formgrid .wide{grid-column:auto}header{padding:16px}.auth{margin:4vh auto}}
+progress{width:100%;height:12px;margin:14px 0 8px;accent-color:var(--green)}
 </style>
 </head>
 <body>
@@ -51,6 +52,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 <button data-tab="shift">Jornada</button>
 <button data-tab="vehicle">Veículo</button>
 <button data-tab="reports">Relatórios</button>
+<button data-tab="reserve">Reserva de Emergência</button>
 <button data-tab="settings">Configurações</button>
 </nav>
 <section id="tab-home">
@@ -90,12 +92,37 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 <div class="card"><h2>Histórico do veículo</h2><div id="vehicle-list"></div></div>
 </section>
 <section id="tab-reports" class="hidden"><div class="card"><h2>Resumo mensal</h2><label>Mês de referência</label><input id="report-month" type="month"><div class="grid" style="margin-top:12px"><div><div class="muted small">Ganhos</div><strong id="r-income">R$ 0,00</strong></div><div><div class="muted small">Despesas</div><strong id="r-expense">R$ 0,00</strong></div><div><div class="muted small">Saldo</div><strong id="r-net">R$ 0,00</strong></div></div><p class="muted small" id="r-count"></p></div></section>
+<section id="tab-reserve" class="hidden">
+<div id="reserve-message"></div>
+<div id="reserve-content" class="hidden">
+<div class="card"><div class="row"><h2>Meta da reserva</h2><strong id="res-goal">R$ 0,00</strong></div>
+<div class="metric positive" id="res-saved">R$ 0,00</div><div class="muted small">guardados de verdade</div>
+<progress id="res-bar" max="100" value="0" aria-label="Progresso da meta"></progress>
+<div class="muted small" id="res-progress"></div></div>
+<div class="grid">
+<div class="card"><div class="muted small">Ganhos acumulados</div><div class="metric" id="res-income">R$ 0,00</div></div>
+<div class="card"><div class="muted small" id="res-rec-label">Reserva recomendada</div><div class="metric" id="res-recommended">R$ 0,00</div></div>
+<div class="card"><div class="muted small" id="res-diff-label">Diferença</div><div class="metric" id="res-diff">R$ 0,00</div></div>
+</div>
+<div class="card"><h2>Registrar depósito</h2><div class="formgrid">
+<div><label for="res-amount">Valor guardado (R$)</label><input id="res-amount" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+<div><label for="res-date">Data</label><input id="res-date" type="date"></div>
+<div class="wide" style="margin-top:12px"><button id="save-deposit">Salvar depósito</button></div>
+</div></div>
+<div class="card"><h2>Configurar reserva</h2><div class="formgrid">
+<div><label for="res-percent">Percentual dos ganhos (%)</label><input id="res-percent" type="number" min="0" max="100" step="0.1"></div>
+<div><label for="res-goal-input">Meta (R$)</label><input id="res-goal-input" type="number" min="0" step="0.01" placeholder="Ex.: 10000"></div>
+<div class="wide" style="margin-top:12px"><button id="save-reserve">Salvar configuração</button></div>
+</div></div>
+<div class="card"><h2>Depósitos</h2><div id="res-list"></div></div>
+</div>
+</section>
 <section id="tab-settings" class="hidden">
 <div class="card"><h2>Meta diária</h2><label>Valor da meta (R$)</label><input id="goal-input" type="number" min="0" step="0.01"><button id="save-goal" style="margin-top:12px">Salvar meta</button></div>
 <div class="card"><h2>Seus dados</h2><p class="muted small">Os registros são sincronizados com sua conta no Supabase. Você pode exportar uma cópia em JSON.</p><button class="secondary" id="export-data">Exportar meus dados</button></div>
 </section>
 </section>
-<footer>MotoGestor • Versão 0.2 • Seus dados são privados por conta, conforme as políticas do banco.</footer>
+<footer>MotoGestor • Versão 0.3 • Seus dados são privados por conta, conforme as políticas do banco.</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -141,6 +168,7 @@ async function loadAll(){
   entries=e.data||[];shifts=s.data||[];vehicles=v.data||[];
   if(u.data)settings=u.data;else{const ins=await db.from("user_settings").upsert({user_id:currentUser.id,daily_goal:200}).select().single();if(ins.error)throw ins.error;settings=ins.data;}
   renderAll();
+  await loadReserve();
  }catch(err){alert("Erro ao carregar dados: "+err.message);}
 }
 function totals(list){return list.reduce((a,x)=>{a[x.type]=(a[x.type]||0)+Number(x.amount||0);return a;},{income:0,expense:0});}
@@ -152,6 +180,56 @@ function renderAll(){
  $("goal-progress").textContent=`Hoje: ${money(todayIncome)} de ${money(settings.daily_goal)} (${settings.daily_goal>0?Math.min(100,todayIncome/settings.daily_goal*100).toFixed(0):0}%).`;
  renderEntryList();renderRecent();renderShifts();renderVehicles();renderReport();
 }
+let reserve={percent:20,goal:0}, deposits=[], reserveIncome=0;
+async function fetchAll(makeQuery){let all=[];for(let from=0;;){const {data,error}=await makeQuery().range(from,from+999);if(error)throw error;if(!data.length)return all;all=all.concat(data);from+=data.length;}}
+async function loadReserve(){
+ const uid=currentUser.id;
+ $("reserve-content").classList.add("hidden");reserve={percent:20,goal:0};deposits=[];reserveIncome=0;message("reserve-message","Carregando reserva...");
+ try{
+  const [cfg,deps,incomes]=await Promise.all([
+   db.from("reserve_settings").select("*").eq("user_id",uid).maybeSingle(),
+   fetchAll(()=>db.from("reserve_deposits").select("*").eq("user_id",uid).order("deposit_date",{ascending:false}).order("id")),
+   fetchAll(()=>db.from("entries").select("id,amount").eq("user_id",uid).eq("type","income").order("id"))
+  ]);
+  if(cfg.error)throw cfg.error;
+  if(currentUser?.id!==uid)return;
+  if(cfg.data)reserve={percent:Number(cfg.data.percent),goal:Number(cfg.data.goal)};
+  deposits=deps;reserveIncome=incomes.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0);
+  message("reserve-message","");renderReserve();$("reserve-content").classList.remove("hidden");
+ }catch(err){if(currentUser?.id===uid)message("reserve-message","Não foi possível carregar a reserva: "+err.message,true);}
+}
+function renderReserve(){
+ const saved=deposits.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0), goal=Math.round(reserve.goal*100);
+ const recommended=Math.round(reserveIncome*reserve.percent/100), diff=recommended-saved;
+ const pct=goal>0?saved/goal*100:0;
+ $("res-goal").textContent=goal>0?money(goal/100):"Não definida";
+ $("res-saved").textContent=money(saved/100);
+ $("res-bar").value=Math.min(100,pct);
+ $("res-progress").textContent=goal>0?`${pct.toLocaleString("pt-BR",{maximumFractionDigits:1})}% concluído • ${saved>=goal?"Meta alcançada":"Faltam "+money((goal-saved)/100)}`:"Defina sua meta em Configurar reserva.";
+ $("res-income").textContent=money(reserveIncome/100);
+ $("res-rec-label").textContent=`Reserva recomendada (${reserve.percent.toLocaleString("pt-BR")}%)`;
+ $("res-recommended").textContent=money(recommended/100);
+ $("res-diff-label").textContent=diff>0?"Falta guardar":diff<0?"Guardado acima do recomendado":"Diferença";
+ $("res-diff").textContent=money(Math.abs(diff)/100);
+ $("res-diff").className="metric "+(diff>0?"negative":"positive");
+ $("res-percent").value=reserve.percent;$("res-goal-input").value=reserve.goal||"";
+ $("res-list").innerHTML=deposits.length?deposits.map(x=>`<div class="item"><div><strong>${money(x.amount)}</strong><small>${new Date(x.deposit_date+"T12:00:00").toLocaleDateString("pt-BR")}</small></div><div class="actions"><button class="danger" onclick="deleteDeposit('${x.id}')">Excluir</button></div></div>`).join(""):'<div class="empty">Nenhum depósito. Registre quanto você guardou.</div>';
+}
+$("res-date").value=today();
+$("save-deposit").onclick=async()=>{
+ const amount=Number($("res-amount").value), date=$("res-date").value;
+ if(!(amount>=0.01)||!date){alert("Informe um valor maior que zero e uma data.");return;}
+ $("save-deposit").disabled=true;
+ try{const {error}=await db.from("reserve_deposits").insert({user_id:currentUser.id,amount,deposit_date:date});if(error){alert(error.message);return;}$("res-amount").value="";await loadReserve();}
+ finally{$("save-deposit").disabled=false;}
+};
+$("save-reserve").onclick=async()=>{
+ const raw=$("res-percent").value, percent=Number(raw), goal=Number($("res-goal-input").value||0);
+ if(raw===""||!(percent>=0&&percent<=100)||!(goal>=0)){alert("Use um percentual de 0 a 100 e uma meta que não seja negativa.");return;}
+ const {error}=await db.from("reserve_settings").upsert({user_id:currentUser.id,percent,goal});
+ if(error)alert(error.message);else await loadReserve();
+};
+window.deleteDeposit=async id=>{if(!confirm("Excluir este depósito?"))return;const {error}=await db.from("reserve_deposits").delete().eq("id",id);if(error)alert(error.message);else await loadReserve();};
 function renderEntryList(){const el=$("entry-list");el.innerHTML=entries.length?entries.map(x=>`<div class="item"><div><strong>${escapeHtml(x.category)}</strong><small>${x.entry_date} ${x.note?"• "+escapeHtml(x.note):""}</small></div><div class="actions"><strong class="${x.type==="income"?"positive":"negative"}">${x.type==="income"?"+":"−"} ${money(x.amount)}</strong><button class="danger" onclick="deleteEntry('${x.id}')">Excluir</button></div></div>`).join(""):'<div class="empty">Nenhum lançamento registrado.</div>';}
 function renderRecent(){const list=entries.slice(0,5);$("recent").innerHTML=list.length?list.map(x=>`<div class="item"><div><strong>${escapeHtml(x.category)}</strong><small>${x.entry_date}</small></div><strong class="${x.type==="income"?"positive":"negative"}">${x.type==="income"?"+":"−"} ${money(x.amount)}</strong></div>`).join(""):'<div class="empty">Seus lançamentos aparecerão aqui.</div>';}
 $("save-entry").onclick=async()=>{const amount=Number($("entry-amount").value);if(!(amount>0)||!$("entry-date").value){alert("Informe um valor maior que zero e uma data.");return;}const row={user_id:currentUser.id,type:$("entry-type").value,category:$("entry-category").value,amount,entry_date:$("entry-date").value,note:$("entry-note").value.trim()||null};const {error}=await db.from("entries").insert(row);if(error){alert(error.message);return;}$("entry-amount").value="";$("entry-note").value="";await loadAll();};
@@ -163,8 +241,8 @@ $("save-vehicle").onclick=async()=>{const row={user_id:currentUser.id,kind:$("ve
 $("save-goal").onclick=async()=>{const goal=Number($("goal-input").value);if(goal<0){alert("A meta não pode ser negativa.");return;}const {error}=await db.from("user_settings").upsert({user_id:currentUser.id,daily_goal:goal,updated_at:new Date().toISOString()});if(error)alert(error.message);else await loadAll();};
 function renderReport(){const m=$("report-month").value||monthNow(), list=entries.filter(x=>(x.entry_date||"").slice(0,7)===m),t=totals(list);$("r-income").textContent=money(t.income);$("r-expense").textContent=money(t.expense);$("r-net").textContent=money(t.income-t.expense);$("r-count").textContent=`${list.length} lançamento(s) no período.`;}
 $("report-month").onchange=renderReport;
-$("export-data").onclick=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),entries,shifts,vehicle_records:vehicles,settings},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="motogestor-backup.json";a.click();URL.revokeObjectURL(a.href);};
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));b.classList.add("active");["home","entries","shift","vehicle","reports","settings"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));if(b.dataset.tab==="reports")renderReport();});
+$("export-data").onclick=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),entries,shifts,vehicle_records:vehicles,settings,reserve_settings:reserve,reserve_deposits:deposits},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="motogestor-backup.json";a.click();URL.revokeObjectURL(a.href);};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));b.classList.add("active");["home","entries","shift","vehicle","reports","reserve","settings"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));if(b.dataset.tab==="reports")renderReport();});
 (async()=>{const {data}=await db.auth.getSession();if(data.session?.user){currentUser=data.session.user;await loadAll();}else showAuth();})();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>

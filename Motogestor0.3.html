@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>MotoGestor</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#0b1220;--panel:#121d2e;--panel2:#18263a;--text:#edf3fb;--muted:#9eafc4;--line:#29394e;--green:#28c58b;--red:#ff6b72;--blue:#6ba8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:12px 15px;background:var(--green);color:#07150f;font-weight:700}
+button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button.danger{background:#4b2029;color:#ffd9dc}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0c1625;color:var(--text);outline:none}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
+header{padding:20px max(18px,calc((100% - 1050px)/2));border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:21px;font-weight:800;letter-spacing:.2px}.brand span{color:var(--green)}
+main{max-width:1050px;margin:0 auto;padding:20px 16px 50px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px;margin-bottom:14px}
+.auth{max-width:430px;margin:7vh auto}.muted{color:var(--muted)}.small{font-size:12px}.hidden{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{font-size:25px;font-weight:800;margin-top:7px}.positive{color:var(--green)}.negative{color:var(--red)}
+nav{display:flex;gap:8px;overflow:auto;padding:8px 0 16px}nav button{white-space:nowrap}nav button.active{background:var(--green);color:#07150f}nav button:not(.active){background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.formgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:0 12px}.formgrid .wide{grid-column:1/-1}
+h2{font-size:18px;margin:0 0 13px}h3{font-size:15px;margin:0 0 8px}
+.item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.item strong{display:block}.item small{color:var(--muted)}.actions{display:flex;gap:7px;align-items:center}
+.actions button{padding:7px 10px;font-size:12px}.notice{padding:11px;border-radius:10px;background:#172d37;color:#bdebd9;margin:10px 0}
+.error{background:#3a2028;color:#ffd6dc;padding:11px;border-radius:10px;margin:10px 0}
+.empty{padding:22px 8px;text-align:center;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
+@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.metric{font-size:21px}.formgrid{grid-template-columns:1fr}.formgrid .wide{grid-column:auto}header{padding:16px}.auth{margin:4vh auto}}
+progress{width:100%;height:12px;margin:14px 0 8px;accent-color:var(--green)}
+</style>
+</head>
+<body>
+<header><div class="brand">Moto<span>Gestor</span></div><div id="userbar" class="hidden row"><span id="useremail" class="small muted"></span><button class="secondary" id="logout">Sair</button></div></header>
+<main>
+<section id="authview" class="card auth">
+<h2 id="authtitle">Acesse sua conta</h2>
+<p class="muted small">Seus registros ficam vinculados à sua conta e podem ser acessados em outros aparelhos.</p>
+<div id="authmessage"></div>
+<label for="email">E-mail</label><input id="email" type="email" autocomplete="email" placeholder="seu@email.com">
+<label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres">
+<div class="row" style="margin-top:16px"><button id="authsubmit">Entrar</button><button class="secondary" id="toggleauth">Criar conta</button></div>
+<button class="secondary" id="forgot" style="width:100%;margin-top:10px">Esqueci minha senha</button>
+<p class="small muted">Ao criar uma conta, use um e-mail ao qual você tenha acesso. O Supabase poderá enviar uma mensagem de confirmação.</p>
+</section>
+<section id="appview" class="hidden">
+<nav>
+<button class="active" data-tab="home">Visão geral</button>
+<button data-tab="entries">Lançamentos</button>
+<button data-tab="shift">Jornada</button>
+<button data-tab="vehicle">Veículo</button>
+<button data-tab="reports">Relatórios</button>
+<button data-tab="reserve">Reserva de Emergência</button>
+<button data-tab="settings">Configurações</button>
+</nav>
+<section id="tab-home">
+<div class="grid">
+<div class="card"><div class="muted small">Ganhos do mês</div><div class="metric positive" id="m-income">R$ 0,00</div></div>
+<div class="card"><div class="muted small">Despesas do mês</div><div class="metric negative" id="m-expense">R$ 0,00</div></div>
+<div class="card"><div class="muted small">Resultado do mês</div><div class="metric" id="m-net">R$ 0,00</div></div>
+</div>
+<div class="card"><div class="row"><h2>Meta diária</h2><strong id="goal-display">R$ 200,00</strong></div><div class="muted small" id="goal-progress">Registre seus ganhos para acompanhar sua meta.</div></div>
+<div class="card"><h2>Últimos lançamentos</h2><div id="recent"></div></div>
+</section>
+<section id="tab-entries" class="hidden">
+<div class="card"><h2>Novo lançamento</h2>
+<div class="formgrid">
+<div><label>Tipo</label><select id="entry-type"><option value="income">Ganho</option><option value="expense">Despesa</option></select></div>
+<div><label>Categoria</label><select id="entry-category"><option>Uber</option><option>99</option><option>Particular</option><option>Combustível</option><option>Alimentação</option><option>Manutenção</option><option>Outros</option></select></div>
+<div><label>Valor (R$)</label><input id="entry-amount" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+<div><label>Data</label><input id="entry-date" type="date"></div>
+<div class="wide"><label>Observação (opcional)</label><input id="entry-note" maxlength="180" placeholder="Ex.: corrida, abastecimento..."></div>
+<div class="wide"><button id="save-entry">Salvar lançamento</button></div>
+</div></div>
+<div class="card"><h2>Histórico</h2><div id="entry-list"></div></div>
+</section>
+<section id="tab-shift" class="hidden">
+<div class="card"><h2>Jornada de trabalho</h2><p class="muted small">Registre o início e o fim do seu período de trabalho.</p><div class="row"><div><div class="muted small">Status</div><strong id="shift-status">Nenhuma jornada aberta</strong></div><button id="shift-action">Iniciar jornada</button></div></div>
+<div class="card"><h2>Histórico de jornadas</h2><div id="shift-list"></div></div>
+</section>
+<section id="tab-vehicle" class="hidden">
+<div class="card"><h2>Registro do veículo</h2><div class="formgrid">
+<div><label>Tipo de registro</label><select id="vehicle-kind"><option value="fuel">Abastecimento</option><option value="maintenance">Manutenção</option><option value="odometer">Quilometragem</option><option value="other">Outro</option></select></div>
+<div><label>Valor (R$)</label><input id="vehicle-amount" type="number" min="0" step="0.01" placeholder="0,00"></div>
+<div><label>Odômetro (km)</label><input id="vehicle-km" type="number" min="0" step="0.1" placeholder="Opcional"></div>
+<div><label>Data</label><input id="vehicle-date" type="date"></div>
+<div class="wide"><label>Observação</label><input id="vehicle-note" maxlength="180" placeholder="Detalhes do registro"></div>
+<div class="wide"><button id="save-vehicle">Salvar registro</button></div>
+</div></div>
+<div class="card"><h2>Histórico do veículo</h2><div id="vehicle-list"></div></div>
+</section>
+<section id="tab-reports" class="hidden"><div class="card"><h2>Resumo mensal</h2><label>Mês de referência</label><input id="report-month" type="month"><div class="grid" style="margin-top:12px"><div><div class="muted small">Ganhos</div><strong id="r-income">R$ 0,00</strong></div><div><div class="muted small">Despesas</div><strong id="r-expense">R$ 0,00</strong></div><div><div class="muted small">Saldo</div><strong id="r-net">R$ 0,00</strong></div></div><p class="muted small" id="r-count"></p></div></section>
+<section id="tab-reserve" class="hidden">
+<div id="reserve-message"></div>
+<div id="reserve-content" class="hidden">
+<div class="card"><div class="row"><h2>Meta da reserva</h2><strong id="res-goal">R$ 0,00</strong></div>
+<div class="metric positive" id="res-saved">R$ 0,00</div><div class="muted small">guardados de verdade</div>
+<progress id="res-bar" max="100" value="0" aria-label="Progresso da meta"></progress>
+<div class="muted small" id="res-progress"></div></div>
+<div class="grid">
+<div class="card"><div class="muted small">Ganhos acumulados</div><div class="metric" id="res-income">R$ 0,00</div></div>
+<div class="card"><div class="muted small" id="res-rec-label">Reserva recomendada</div><div class="metric" id="res-recommended">R$ 0,00</div></div>
+<div class="card"><div class="muted small" id="res-diff-label">Diferença</div><div class="metric" id="res-diff">R$ 0,00</div></div>
+</div>
+<div class="card"><h2>Registrar depósito</h2><div class="formgrid">
+<div><label for="res-amount">Valor guardado (R$)</label><input id="res-amount" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+<div><label for="res-date">Data</label><input id="res-date" type="date"></div>
+<div class="wide" style="margin-top:12px"><button id="save-deposit">Salvar depósito</button></div>
+</div></div>
+<div class="card"><h2>Configurar reserva</h2><div class="formgrid">
+<div><label for="res-percent">Percentual dos ganhos (%)</label><input id="res-percent" type="number" min="0" max="100" step="0.1"></div>
+<div><label for="res-goal-input">Meta (R$)</label><input id="res-goal-input" type="number" min="0" step="0.01" placeholder="Ex.: 10000"></div>
+<div class="wide" style="margin-top:12px"><button id="save-reserve">Salvar configuração</button></div>
+</div></div>
+<div class="card"><h2>Depósitos</h2><div id="res-list"></div></div>
+</div>
+</section>
+<section id="tab-settings" class="hidden">
+<div class="card"><h2>Meta diária</h2><label>Valor da meta (R$)</label><input id="goal-input" type="number" min="0" step="0.01"><button id="save-goal" style="margin-top:12px">Salvar meta</button></div>
+<div class="card"><h2>Seus dados</h2><p class="muted small">Os registros são sincronizados com sua conta no Supabase. Você pode exportar uma cópia em JSON.</p><button class="secondary" id="export-data">Exportar meus dados</button></div>
+</section>
+</section>
+<footer>MotoGestor • Versão 0.3 • Seus dados são privados por conta, conforme as políticas do banco.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://tuvpodkjbhqigsdkschx.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_D-6veesQK8VlxNbt1C_o0g_tOPnlkD1";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+let currentUser=null, entries=[], shifts=[], vehicles=[], settings={daily_goal:200}, authMode="login";
+const $=id=>document.getElementById(id);
+const money=n=>Number(n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const today=()=>new Date().toLocaleDateString("en-CA");
+const monthNow=()=>today().slice(0,7);
+$("entry-date").value=today(); $("vehicle-date").value=today(); $("report-month").value=monthNow();
+function message(el,msg,error=false){$(el).innerHTML=msg?`<div class="${error?'error':'notice'}">${escapeHtml(msg)}</div>`:"";}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function showAuth(){ $("authview").classList.remove("hidden"); $("appview").classList.add("hidden"); $("userbar").classList.add("hidden");}
+function showApp(){ $("authview").classList.add("hidden"); $("appview").classList.remove("hidden"); $("userbar").classList.remove("hidden"); $("useremail").textContent=currentUser.email||"";}
+$("toggleauth").onclick=()=>{authMode=authMode==="login"?"signup":"login";$("authtitle").textContent=authMode==="login"?"Acesse sua conta":"Criar sua conta";$("authsubmit").textContent=authMode==="login"?"Entrar":"Cadastrar";$("toggleauth").textContent=authMode==="login"?"Criar conta":"Já tenho conta";message("authmessage","");};
+$("authsubmit").onclick=async()=>{
+ const email=$("email").value.trim(), password=$("password").value;
+ if(!email||password.length<6){message("authmessage","Informe um e-mail válido e uma senha com pelo menos 6 caracteres.",true);return;}
+ $("authsubmit").disabled=true;
+ try{
+  const result=authMode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password,options:{emailRedirectTo:"https://joaopedropassos17-blip.github.io/Motogestor/"}});
+  if(result.error) throw result.error;
+  if(authMode==="signup"&&!result.data.session){message("authmessage","Cadastro iniciado. Confira seu e-mail para confirmar a conta e depois faça login.");}
+  else if(result.data.user){currentUser=result.data.user;await loadAll();}
+ }catch(e){message("authmessage",e.message||"Não foi possível autenticar.",true);}
+ finally{$("authsubmit").disabled=false;}
+};
+$("forgot").onclick=async()=>{const email=$("email").value.trim();if(!email){message("authmessage","Digite seu e-mail primeiro.",true);return;}const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});message("authmessage",error?error.message:"Se o e-mail estiver cadastrado, você receberá instruções para redefinir a senha.",!!error);};
+$("logout").onclick=async()=>{await db.auth.signOut();currentUser=null;showAuth();};
+db.auth.onAuthStateChange(async(event,session)=>{if(session?.user&&!currentUser){currentUser=session.user;await loadAll();}else if(!session){currentUser=null;showAuth();}});
+async function loadAll(){
+ showApp();
+ try{
+  const [e,s,v,u]=await Promise.all([
+   db.from("entries").select("*").order("entry_date",{ascending:false}).limit(500),
+   db.from("shifts").select("*").order("start_at",{ascending:false}).limit(200),
+   db.from("vehicle_records").select("*").order("record_date",{ascending:false}).limit(300),
+   db.from("user_settings").select("*").eq("user_id",currentUser.id).maybeSingle()
+  ]);
+  for(const r of [e,s,v,u])if(r.error)throw r.error;
+  entries=e.data||[];shifts=s.data||[];vehicles=v.data||[];
+  if(u.data)settings=u.data;else{const ins=await db.from("user_settings").upsert({user_id:currentUser.id,daily_goal:200}).select().single();if(ins.error)throw ins.error;settings=ins.data;}
+  renderAll();
+  await loadReserve();
+ }catch(err){alert("Erro ao carregar dados: "+err.message);}
+}
+function totals(list){return list.reduce((a,x)=>{a[x.type]=(a[x.type]||0)+Number(x.amount||0);return a;},{income:0,expense:0});}
+function renderAll(){
+ const m=monthNow(), monthEntries=entries.filter(x=>(x.entry_date||"").slice(0,7)===m), t=totals(monthEntries), net=t.income-t.expense;
+ $("m-income").textContent=money(t.income);$("m-expense").textContent=money(t.expense);$("m-net").textContent=money(net);$("m-net").className="metric "+(net>=0?"positive":"negative");
+ $("goal-display").textContent=money(settings.daily_goal);$("goal-input").value=settings.daily_goal;
+ const todayIncome=entries.filter(x=>x.type==="income"&&x.entry_date===today()).reduce((a,x)=>a+Number(x.amount),0);
+ $("goal-progress").textContent=`Hoje: ${money(todayIncome)} de ${money(settings.daily_goal)} (${settings.daily_goal>0?Math.min(100,todayIncome/settings.daily_goal*100).toFixed(0):0}%).`;
+ renderEntryList();renderRecent();renderShifts();renderVehicles();renderReport();
+}
+let reserve={percent:20,goal:0}, deposits=[], reserveIncome=0;
+async function fetchAll(makeQuery){let all=[];for(let from=0;;){const {data,error}=await makeQuery().range(from,from+999);if(error)throw error;if(!data.length)return all;all=all.concat(data);from+=data.length;}}
+async function loadReserve(){
+ const uid=currentUser.id;
+ $("reserve-content").classList.add("hidden");reserve={percent:20,goal:0};deposits=[];reserveIncome=0;message("reserve-message","Carregando reserva...");
+ try{
+  const [cfg,deps,incomes]=await Promise.all([
+   db.from("reserve_settings").select("*").eq("user_id",uid).maybeSingle(),
+   fetchAll(()=>db.from("reserve_deposits").select("*").eq("user_id",uid).order("deposit_date",{ascending:false}).order("id")),
+   fetchAll(()=>db.from("entries").select("id,amount").eq("user_id",uid).eq("type","income").order("id"))
+  ]);
+  if(cfg.error)throw cfg.error;
+  if(currentUser?.id!==uid)return;
+  if(cfg.data)reserve={percent:Number(cfg.data.percent),goal:Number(cfg.data.goal)};
+  deposits=deps;reserveIncome=incomes.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0);
+  message("reserve-message","");renderReserve();$("reserve-content").classList.remove("hidden");
+ }catch(err){if(currentUser?.id===uid)message("reserve-message","Não foi possível carregar a reserva: "+err.message,true);}
+}
+function renderReserve(){
+ const saved=deposits.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0), goal=Math.round(reserve.goal*100);
+ const recommended=Math.round(reserveIncome*reserve.percent/100), diff=recommended-saved;
+ const pct=goal>0?saved/goal*100:0;
+ $("res-goal").textContent=goal>0?money(goal/100):"Não definida";
+ $("res-saved").textContent=money(saved/100);
+ $("res-bar").value=Math.min(100,pct);
+ $("res-progress").textContent=goal>0?`${pct.toLocaleString("pt-BR",{maximumFractionDigits:1})}% concluído • ${saved>=goal?"Meta alcançada":"Faltam "+money((goal-saved)/100)}`:"Defina sua meta em Configurar reserva.";
+ $("res-income").textContent=money(reserveIncome/100);
+ $("res-rec-label").textContent=`Reserva recomendada (${reserve.percent.toLocaleString("pt-BR")}%)`;
+ $("res-recommended").textContent=money(recommended/100);
+ $("res-diff-label").textContent=diff>0?"Falta guardar":diff<0?"Guardado acima do recomendado":"Diferença";
+ $("res-diff").textContent=money(Math.abs(diff)/100);
+ $("res-diff").className="metric "+(diff>0?"negative":"positive");
+ $("res-percent").value=reserve.percent;$("res-goal-input").value=reserve.goal||"";
+ $("res-list").innerHTML=deposits.length?deposits.map(x=>`<div class="item"><div><strong>${money(x.amount)}</strong><small>${new Date(x.deposit_date+"T12:00:00").toLocaleDateString("pt-BR")}</small></div><div class="actions"><button class="danger" onclick="deleteDeposit('${x.id}')">Excluir</button></div></div>`).join(""):'<div class="empty">Nenhum depósito. Registre quanto você guardou.</div>';
+}
+$("res-date").value=today();
+$("save-deposit").onclick=async()=>{
+ const amount=Number($("res-amount").value), date=$("res-date").value;
+ if(!(amount>=0.01)||!date){alert("Informe um valor maior que zero e uma data.");return;}
+ $("save-deposit").disabled=true;
+ try{const {error}=await db.from("reserve_deposits").insert({user_id:currentUser.id,amount,deposit_date:date});if(error){alert(error.message);return;}$("res-amount").value="";await loadReserve();}
+ finally{$("save-deposit").disabled=false;}
+};
+$("save-reserve").onclick=async()=>{
+ const raw=$("res-percent").value, percent=Number(raw), goal=Number($("res-goal-input").value||0);
+ if(raw===""||!(percent>=0&&percent<=100)||!(goal>=0)){alert("Use um percentual de 0 a 100 e uma meta que não seja negativa.");return;}
+ const {error}=await db.from("reserve_settings").upsert({user_id:currentUser.id,percent,goal});
+ if(error)alert(error.message);else await loadReserve();
+};
+window.deleteDeposit=async id=>{if(!confirm("Excluir este depósito?"))return;const {error}=await db.from("reserve_deposits").delete().eq("id",id);if(error)alert(error.message);else await loadReserve();};
+function renderEntryList(){const el=$("entry-list");el.innerHTML=entries.length?entries.map(x=>`<div class="item"><div><strong>${escapeHtml(x.category)}</strong><small>${x.entry_date} ${x.note?"• "+escapeHtml(x.note):""}</small></div><div class="actions"><strong class="${x.type==="income"?"positive":"negative"}">${x.type==="income"?"+":"−"} ${money(x.amount)}</strong><button class="danger" onclick="deleteEntry('${x.id}')">Excluir</button></div></div>`).join(""):'<div class="empty">Nenhum lançamento registrado.</div>';}
+function renderRecent(){const list=entries.slice(0,5);$("recent").innerHTML=list.length?list.map(x=>`<div class="item"><div><strong>${escapeHtml(x.category)}</strong><small>${x.entry_date}</small></div><strong class="${x.type==="income"?"positive":"negative"}">${x.type==="income"?"+":"−"} ${money(x.amount)}</strong></div>`).join(""):'<div class="empty">Seus lançamentos aparecerão aqui.</div>';}
+$("save-entry").onclick=async()=>{const amount=Number($("entry-amount").value);if(!(amount>0)||!$("entry-date").value){alert("Informe um valor maior que zero e uma data.");return;}const row={user_id:currentUser.id,type:$("entry-type").value,category:$("entry-category").value,amount,entry_date:$("entry-date").value,note:$("entry-note").value.trim()||null};const {error}=await db.from("entries").insert(row);if(error){alert(error.message);return;}$("entry-amount").value="";$("entry-note").value="";await loadAll();};
+window.deleteEntry=async id=>{if(!confirm("Excluir este lançamento?"))return;const {error}=await db.from("entries").delete().eq("id",id);if(error)alert(error.message);else await loadAll();};
+function renderShifts(){const open=shifts.find(x=>!x.end_at);$("shift-status").textContent=open?"Jornada em andamento desde "+new Date(open.start_at).toLocaleString("pt-BR"):"Nenhuma jornada aberta";$("shift-action").textContent=open?"Encerrar jornada":"Iniciar jornada";$("shift-list").innerHTML=shifts.length?shifts.map(x=>`<div class="item"><div><strong>${new Date(x.start_at).toLocaleString("pt-BR")}</strong><small>${x.end_at?"Fim: "+new Date(x.end_at).toLocaleString("pt-BR"):"Em andamento"}</small></div></div>`).join(""):'<div class="empty">Nenhuma jornada registrada.</div>';}
+$("shift-action").onclick=async()=>{const open=shifts.find(x=>!x.end_at);let result;if(open)result=await db.from("shifts").update({end_at:new Date().toISOString()}).eq("id",open.id);else result=await db.from("shifts").insert({user_id:currentUser.id,start_at:new Date().toISOString()});if(result.error)alert(result.error.message);else await loadAll();};
+function renderVehicles(){const names={fuel:"Abastecimento",maintenance:"Manutenção",odometer:"Quilometragem",other:"Outro"};$("vehicle-list").innerHTML=vehicles.length?vehicles.map(x=>`<div class="item"><div><strong>${names[x.kind]||escapeHtml(x.kind)}</strong><small>${x.record_date}${x.odometer!=null?" • "+x.odometer+" km":""}${x.note?" • "+escapeHtml(x.note):""}</small></div><strong>${Number(x.amount)>0?money(x.amount):"—"}</strong></div>`).join(""):'<div class="empty">Nenhum registro do veículo.</div>';}
+$("save-vehicle").onclick=async()=>{const row={user_id:currentUser.id,kind:$("vehicle-kind").value,amount:Number($("vehicle-amount").value||0),odometer:$("vehicle-km").value?Number($("vehicle-km").value):null,record_date:$("vehicle-date").value||today(),note:$("vehicle-note").value.trim()||null};const {error}=await db.from("vehicle_records").insert(row);if(error){alert(error.message);return;}$("vehicle-amount").value="";$("vehicle-km").value="";$("vehicle-note").value="";await loadAll();};
+$("save-goal").onclick=async()=>{const goal=Number($("goal-input").value);if(goal<0){alert("A meta não pode ser negativa.");return;}const {error}=await db.from("user_settings").upsert({user_id:currentUser.id,daily_goal:goal,updated_at:new Date().toISOString()});if(error)alert(error.message);else await loadAll();};
+function renderReport(){const m=$("report-month").value||monthNow(), list=entries.filter(x=>(x.entry_date||"").slice(0,7)===m),t=totals(list);$("r-income").textContent=money(t.income);$("r-expense").textContent=money(t.expense);$("r-net").textContent=money(t.income-t.expense);$("r-count").textContent=`${list.length} lançamento(s) no período.`;}
+$("report-month").onchange=renderReport;
+$("export-data").onclick=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),entries,shifts,vehicle_records:vehicles,settings,reserve_settings:reserve,reserve_deposits:deposits},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="motogestor-backup.json";a.click();URL.revokeObjectURL(a.href);};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));b.classList.add("active");["home","entries","shift","vehicle","reports","reserve","settings"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));if(b.dataset.tab==="reports")renderReport();});
+(async()=>{const {data}=await db.auth.getSession();if(data.session?.user){currentUser=data.session.user;await loadAll();}else showAuth();})();
+if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body></html>

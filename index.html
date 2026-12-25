@@ -62,6 +62,10 @@ progress{width:100%;height:12px;margin:14px 0 8px;accent-color:var(--green)}
 <div class="card"><div class="muted small">Resultado do mês</div><div class="metric" id="m-net">R$ 0,00</div></div>
 </div>
 <div class="card"><div class="row"><h2>Meta diária</h2><strong id="goal-display">R$ 200,00</strong></div><div class="muted small" id="goal-progress">Registre seus ganhos para acompanhar sua meta.</div></div>
+<div class="card"><h2>Reserva de Emergência</h2>
+<div class="row"><div><div class="muted small">Meta definida</div><strong id="home-goal">—</strong></div><div><div class="muted small">Meta alcançada</div><strong class="positive" id="home-saved">—</strong></div></div>
+<progress id="home-bar" max="100" value="0" aria-label="Progresso da reserva"></progress>
+<div class="muted small" id="home-progress"></div></div>
 <div class="card"><h2>Últimos lançamentos</h2><div id="recent"></div></div>
 </section>
 <section id="tab-entries" class="hidden">
@@ -185,6 +189,7 @@ async function fetchAll(makeQuery){let all=[];for(let from=0;;){const {data,erro
 async function loadReserve(){
  const uid=currentUser.id;
  $("reserve-content").classList.add("hidden");reserve={percent:20,goal:0};deposits=[];reserveIncome=0;message("reserve-message","Carregando reserva...");
+ $("home-goal").textContent=$("home-saved").textContent="—";$("home-bar").value=0;$("home-progress").textContent="Carregando reserva...";
  try{
   const [cfg,deps,incomes]=await Promise.all([
    db.from("reserve_settings").select("*").eq("user_id",uid).maybeSingle(),
@@ -196,7 +201,7 @@ async function loadReserve(){
   if(cfg.data)reserve={percent:Number(cfg.data.percent),goal:Number(cfg.data.goal)};
   deposits=deps;reserveIncome=incomes.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0);
   message("reserve-message","");renderReserve();$("reserve-content").classList.remove("hidden");
- }catch(err){if(currentUser?.id===uid)message("reserve-message","Não foi possível carregar a reserva: "+err.message,true);}
+ }catch(err){if(currentUser?.id===uid){message("reserve-message","Não foi possível carregar a reserva: "+err.message,true);$("home-progress").textContent="Não foi possível carregar a reserva.";}}
 }
 function renderReserve(){
  const saved=deposits.reduce((a,x)=>a+Math.round(Number(x.amount)*100),0), goal=Math.round(reserve.goal*100);
@@ -206,6 +211,8 @@ function renderReserve(){
  $("res-saved").textContent=money(saved/100);
  $("res-bar").value=Math.min(100,pct);
  $("res-progress").textContent=goal>0?`${pct.toLocaleString("pt-BR",{maximumFractionDigits:1})}% concluído • ${saved>=goal?"Meta alcançada":"Faltam "+money((goal-saved)/100)}`:"Defina sua meta em Configurar reserva.";
+ $("home-goal").textContent=$("res-goal").textContent;$("home-saved").textContent=$("res-saved").textContent;$("home-bar").value=$("res-bar").value;
+ $("home-progress").textContent=goal>0?$("res-progress").textContent:"Defina sua meta na aba Reserva de Emergência.";
  $("res-income").textContent=money(reserveIncome/100);
  $("res-rec-label").textContent=`Reserva recomendada (${reserve.percent.toLocaleString("pt-BR")}%)`;
  $("res-recommended").textContent=money(recommended/100);

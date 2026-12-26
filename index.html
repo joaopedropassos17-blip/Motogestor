@@ -106,8 +106,10 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;displ
 <div id="f-custom" class="hidden"><label for="report-start">Data inicial</label><input id="report-start" type="date"><label for="report-end">Data final</label><input id="report-end" type="date"></div>
 <p class="muted small" id="r-count"></p>
 <div class="grid"><div><div class="muted small">Ganhos</div><strong id="r-income">R$ 0,00</strong></div><div><div class="muted small">Despesas</div><strong id="r-expense">R$ 0,00</strong></div><div><div class="muted small">Saldo</div><strong id="r-net">R$ 0,00</strong></div></div>
-<button id="export-pdf" style="width:100%;margin-top:16px" disabled>Exportar relatório em PDF</button></div>
+</div>
 <div class="card"><h2>Gastos por categoria</h2><div id="r-chart"></div></div>
+<div class="card"><h2>Ganhos por origem</h2><div id="r-income-chart"></div></div>
+<button id="export-pdf" style="width:100%;margin-bottom:14px" disabled>Exportar relatório em PDF</button>
 </section>
 <section id="tab-reserve" class="hidden">
 <div id="reserve-message"></div>
@@ -277,13 +279,12 @@ function reportPeriod(){
 function buildReport(period,list,deps){
  const sum=a=>a.reduce((t,x)=>t+cents(x),0), inc=list.filter(x=>x.type==="income"), exp=list.filter(x=>x.type==="expense");
  const cats=CATS.map(([name,color])=>({name,color,value:sum(exp.filter(x=>(CATS.some(c=>c[0]===x.category)?x.category:"Outras despesas")===name))}));
- const apps={};inc.forEach(x=>apps[x.category]=(apps[x.category]||0)+cents(x));
- return {...period,count:list.length,income:sum(inc),expense:sum(exp),net:sum(inc)-sum(exp),cats,apps:Object.entries(apps),saved:deps?sum(deps):null};
+ return {...period,count:list.length,income:sum(inc),expense:sum(exp),net:sum(inc)-sum(exp),cats,origins:[["Uber","#6ba8ff"],["99","#f5b942"],["Outros","#a78bfa"]].map(([name,color])=>({name,color,value:sum(inc.filter(x=>(x.category==="Uber"||x.category==="99"?x.category:"Outros")===name))})),saved:deps?sum(deps):null};
 }
 async function renderReport(){
  const request=++reportRequest, type=$("report-type").value||"month";
  ["month","week","custom"].forEach(t=>$("f-"+t).classList.toggle("hidden",t!==type));
- report=null;$("export-pdf").disabled=true;["r-income","r-expense","r-net"].forEach(i=>$(i).textContent="—");$("r-chart").innerHTML="";
+ report=null;$("export-pdf").disabled=true;["r-income","r-expense","r-net"].forEach(i=>$(i).textContent="—");$("r-chart").innerHTML="";$("r-income-chart").innerHTML="";
  const period=reportPeriod();
  if(!period.start||!period.end||period.start>period.end){$("r-count").textContent="Escolha a data inicial e a final (a final não pode ser anterior).";return;}
  if(!currentUser)return;
@@ -297,9 +298,13 @@ async function renderReport(){
  $("r-income").textContent=money(report.income/100);$("r-expense").textContent=money(report.expense/100);$("r-net").textContent=money(report.net/100);
  $("r-count").textContent=`${brDate(period.start)} a ${brDate(period.end)} • ${report.count} lançamento(s)`;
  $("export-pdf").disabled=false;
- if(!report.expense){$("r-chart").innerHTML='<div class="empty">Ainda não existem dados suficientes para gerar o gráfico: nenhuma despesa no período.</div>';return;}
- let angle=0;const slices=report.cats.map(c=>{const from=angle;angle+=c.value/report.expense*100;return `${c.color} ${from}% ${angle}%`;}).join(",");
- $("r-chart").innerHTML=`<div class="donut" role="img" aria-label="Distribuição das despesas" style="background:conic-gradient(${slices})"></div>`+report.cats.map(c=>`<div class="item"><span><span class="dot" style="background:${c.color}"></span>${c.name}</span><strong>${money(c.value/100)} • ${percent(c.value,report.expense)}</strong></div>`).join("");
+ $("r-chart").innerHTML=chartHtml(report.cats,report.expense,"Distribuição das despesas","nenhuma despesa no período");
+ $("r-income-chart").innerHTML=chartHtml(report.origins,report.income,"Distribuição dos ganhos","nenhum ganho no período");
+}
+function chartHtml(items,total,label,reason){
+ if(!total)return `<div class="empty">Ainda não existem dados suficientes para gerar o gráfico: ${reason}.</div>`;
+ let angle=0;const slices=items.map(c=>{const from=angle;angle+=c.value/total*100;return `${c.color} ${from}% ${angle}%`;}).join(",");
+ return `<div class="donut" role="img" aria-label="${label}" style="background:conic-gradient(${slices})"></div>`+items.map(c=>`<div class="item"><span><span class="dot" style="background:${c.color}"></span>${c.name}</span><strong>${money(c.value/100)} • ${percent(c.value,total)}</strong></div>`).join("");
 }
 const percent=(v,total)=>(total?v/total*100:0).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
 function makePdf(r){
@@ -311,7 +316,18 @@ function makePdf(r){
  doc.setFont("helvetica","normal");doc.setFontSize(11);doc.text(`${r.name} • ${brDate(r.start)} a ${brDate(r.end)}`,16,27);
  title("Resumo");line("Total de ganhos",value(r.income));line("Total de gastos",value(r.expense));line("Lucro líquido",value(r.net),true);
  title("Gastos por categoria");r.cats.forEach(c=>line(c.name,`${value(c.value)}  (${percent(c.value,r.expense)})`));
- title("Ganhos por aplicativo ou origem");if(r.apps.length)r.apps.forEach(([n,v])=>line(n,value(v)));else line("Sem ganhos no período","-");
+ title("Ganhos por origem");
+ if(r.income){
+  if(y>220){doc.addPage();y=20;}
+  const cx=105,cy=y+24;let angle=-Math.PI/2;
+  r.origins.filter(c=>c.value).forEach(c=>{
+   const sweep=c.value/r.income*Math.PI*2,steps=Math.max(2,Math.ceil(sweep*20)),points=[[cx,cy]];
+   for(let i=0;i<=steps;i++){const t=angle+sweep*i/steps;points.push([cx+24*Math.cos(t),cy+24*Math.sin(t)]);}
+   doc.setFillColor(c.color);doc.lines(points.slice(1).map((pt,i)=>[pt[0]-points[i][0],pt[1]-points[i][1]]),cx,cy,[1,1],"F",true);angle+=sweep;
+  });
+  doc.setFillColor(255,255,255);doc.circle(cx,cy,13,"F");y+=56;
+  r.origins.forEach(c=>{if(y>280){doc.addPage();y=20;}doc.setFillColor(c.color);doc.rect(11,y-3,3,3,"F");line(c.name,`${value(c.value)}  (${percent(c.value,r.income)})`);});
+ }else line("Sem ganhos no período","-");
  title("Reserva de emergência");line("Guardado no período (depósitos)",r.saved===null?"Indisponível":value(r.saved),true);
  y+=8;doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(100,116,139);doc.text("Gerado em "+new Date().toLocaleString("pt-BR"),16,Math.min(y,290));
  return doc;

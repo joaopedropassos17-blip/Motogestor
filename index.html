@@ -32,6 +32,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:25px}
 @media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.metric{font-size:21px}.formgrid{grid-template-columns:1fr}.formgrid .wide{grid-column:auto}header{padding:16px}.auth{margin:4vh auto}}
 progress{width:100%;height:12px;margin:14px 0 8px;accent-color:var(--green)}
 input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:46px}.formgrid>div{min-width:0}
+.donut{width:180px;height:180px;border-radius:50%;margin:0 auto 14px;-webkit-mask:radial-gradient(circle,transparent 55%,#000 56%);mask:radial-gradient(circle,transparent 55%,#000 56%)}.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px}
 </style>
 </head>
 <body>
@@ -97,7 +98,17 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;displ
 </div></div>
 <div class="card"><h2>Histórico do veículo</h2><div id="vehicle-list"></div></div>
 </section>
-<section id="tab-reports" class="hidden"><div class="card"><h2>Resumo mensal</h2><label>Mês de referência</label><input id="report-month" type="month"><div class="grid" style="margin-top:12px"><div><div class="muted small">Ganhos</div><strong id="r-income">R$ 0,00</strong></div><div><div class="muted small">Despesas</div><strong id="r-expense">R$ 0,00</strong></div><div><div class="muted small">Saldo</div><strong id="r-net">R$ 0,00</strong></div></div><p class="muted small" id="r-count"></p></div></section>
+<section id="tab-reports" class="hidden">
+<div class="card"><h2>Relatório</h2>
+<label for="report-type">Tipo de período</label><select id="report-type"><option value="month">Mensal</option><option value="week">Semanal</option><option value="custom">Personalizado</option></select>
+<div id="f-month"><label for="report-month">Mês de referência</label><input id="report-month" type="month"></div>
+<div id="f-week" class="hidden"><label for="report-week">Um dia da semana desejada (segunda a domingo)</label><input id="report-week" type="date"></div>
+<div id="f-custom" class="hidden"><label for="report-start">Data inicial</label><input id="report-start" type="date"><label for="report-end">Data final</label><input id="report-end" type="date"></div>
+<p class="muted small" id="r-count"></p>
+<div class="grid"><div><div class="muted small">Ganhos</div><strong id="r-income">R$ 0,00</strong></div><div><div class="muted small">Despesas</div><strong id="r-expense">R$ 0,00</strong></div><div><div class="muted small">Saldo</div><strong id="r-net">R$ 0,00</strong></div></div>
+<button id="export-pdf" style="width:100%;margin-top:16px" disabled>Exportar relatório em PDF</button></div>
+<div class="card"><h2>Gastos por categoria</h2><div id="r-chart"></div></div>
+</section>
 <section id="tab-reserve" class="hidden">
 <div id="reserve-message"></div>
 <div id="reserve-content" class="hidden">
@@ -128,9 +139,10 @@ input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;displ
 <div class="card"><h2>Seus dados</h2><p class="muted small">Os registros são sincronizados com sua conta no Supabase. Você pode exportar uma cópia em JSON.</p><button class="secondary" id="export-data">Exportar meus dados</button></div>
 </section>
 </section>
-<footer>MotoGestor • Versão 0.3 • Seus dados são privados por conta, conforme as políticas do banco.</footer>
+<footer>MotoGestor • Versão 0.4 • Seus dados são privados por conta, conforme as políticas do banco.</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.0.0/dist/jspdf.umd.min.js"></script>
 <script>
 const SUPABASE_URL = "https://tuvpodkjbhqigsdkschx.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_D-6veesQK8VlxNbt1C_o0g_tOPnlkD1";
@@ -252,7 +264,61 @@ $("save-vehicle").onclick=async()=>{const row={user_id:currentUser.id,kind:$("ve
 const category={fuel:"Combustível",maintenance:"Manutenção"}[row.kind];
 if(category&&row.amount>0){const exp=await db.from("entries").insert({user_id:currentUser.id,type:"expense",category,amount:row.amount,entry_date:row.record_date,note:row.note});if(exp.error)alert("O registro do veículo foi salvo, mas a despesa não. Lance-a em Lançamentos. "+exp.error.message);}$("vehicle-amount").value="";$("vehicle-km").value="";$("vehicle-note").value="";await loadAll();};
 $("save-goal").onclick=async()=>{const goal=Number($("goal-input").value);if(goal<0){alert("A meta não pode ser negativa.");return;}const {error}=await db.from("user_settings").upsert({user_id:currentUser.id,daily_goal:goal,updated_at:new Date().toISOString()});if(error)alert(error.message);else await loadAll();};
-function renderReport(){const m=$("report-month").value||monthNow(), list=entries.filter(x=>(x.entry_date||"").slice(0,7)===m),t=totals(list);$("r-income").textContent=money(t.income);$("r-expense").textContent=money(t.expense);$("r-net").textContent=money(t.income-t.expense);$("r-count").textContent=`${list.length} lançamento(s) no período.`;}
+let report=null, reportRequest=0;
+const CATS=[["Combustível","#ff6b72"],["Manutenção","#6ba8ff"],["Alimentação","#f5b942"],["Outras despesas","#a78bfa"]];
+const cents=x=>Math.round(Number(x.amount)*100);
+const brDate=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR");
+function reportPeriod(){
+ const type=$("report-type").value||"month";
+ if(type==="month"){const m=$("report-month").value||monthNow(),[y,n]=m.split("-").map(Number);return {name:"Relatório mensal",start:m+"-01",end:`${m}-${new Date(y,n,0).getDate()}`};}
+ if(type==="week"){const d=new Date(($("report-week").value||today())+"T12:00:00");d.setDate(d.getDate()-(d.getDay()+6)%7);const start=d.toLocaleDateString("en-CA");d.setDate(d.getDate()+6);return {name:"Relatório semanal",start,end:d.toLocaleDateString("en-CA")};}
+ return {name:"Relatório por período",start:$("report-start").value,end:$("report-end").value};
+}
+function buildReport(period,list,deps){
+ const sum=a=>a.reduce((t,x)=>t+cents(x),0), inc=list.filter(x=>x.type==="income"), exp=list.filter(x=>x.type==="expense");
+ const cats=CATS.map(([name,color])=>({name,color,value:sum(exp.filter(x=>(CATS.some(c=>c[0]===x.category)?x.category:"Outras despesas")===name))}));
+ const apps={};inc.forEach(x=>apps[x.category]=(apps[x.category]||0)+cents(x));
+ return {...period,count:list.length,income:sum(inc),expense:sum(exp),net:sum(inc)-sum(exp),cats,apps:Object.entries(apps),saved:deps?sum(deps):null};
+}
+async function renderReport(){
+ const request=++reportRequest, type=$("report-type").value||"month";
+ ["month","week","custom"].forEach(t=>$("f-"+t).classList.toggle("hidden",t!==type));
+ report=null;$("export-pdf").disabled=true;["r-income","r-expense","r-net"].forEach(i=>$(i).textContent="—");$("r-chart").innerHTML="";
+ const period=reportPeriod();
+ if(!period.start||!period.end||period.start>period.end){$("r-count").textContent="Escolha a data inicial e a final (a final não pode ser anterior).";return;}
+ if(!currentUser)return;
+ $("r-count").textContent="Carregando...";
+ const query=(table,field,columns)=>fetchAll(()=>db.from(table).select(columns).eq("user_id",currentUser.id).gte(field,period.start).lte(field,period.end).order("id"));
+ try{
+  const [list,deps]=await Promise.all([query("entries","entry_date","id,type,category,amount"),query("reserve_deposits","deposit_date","id,amount").catch(()=>null)]);
+  if(request!==reportRequest)return;
+  report=buildReport(period,list,deps);
+ }catch(err){if(request===reportRequest)$("r-count").textContent="Não foi possível carregar o relatório: "+err.message;return;}
+ $("r-income").textContent=money(report.income/100);$("r-expense").textContent=money(report.expense/100);$("r-net").textContent=money(report.net/100);
+ $("r-count").textContent=`${brDate(period.start)} a ${brDate(period.end)} • ${report.count} lançamento(s)`;
+ $("export-pdf").disabled=false;
+ if(!report.expense){$("r-chart").innerHTML='<div class="empty">Ainda não existem dados suficientes para gerar o gráfico: nenhuma despesa no período.</div>';return;}
+ let angle=0;const slices=report.cats.map(c=>{const from=angle;angle+=c.value/report.expense*100;return `${c.color} ${from}% ${angle}%`;}).join(",");
+ $("r-chart").innerHTML=`<div class="donut" role="img" aria-label="Distribuição das despesas" style="background:conic-gradient(${slices})"></div>`+report.cats.map(c=>`<div class="item"><span><span class="dot" style="background:${c.color}"></span>${c.name}</span><strong>${money(c.value/100)} • ${percent(c.value,report.expense)}</strong></div>`).join("");
+}
+const percent=(v,total)=>(total?v/total*100:0).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
+function makePdf(r){
+ const doc=new window.jspdf.jsPDF();let y=50;
+ const line=(label,value,bold)=>{if(y>280){doc.addPage();y=20;}doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(11);doc.setTextColor(30,41,59);doc.text(label,16,y);doc.text(value,194,y,{align:"right"});doc.setDrawColor(226,232,240);doc.line(16,y+2.5,194,y+2.5);y+=8;};
+ const title=t=>{if(y>260){doc.addPage();y=20;}y+=6;doc.setFont("helvetica","bold");doc.setFontSize(13);doc.setTextColor(13,110,80);doc.text(t,16,y);y+=9;};
+ const value=c=>money(c/100);
+ doc.setFillColor(11,18,32);doc.rect(0,0,210,36,"F");doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(20);doc.text("MotoGestor",16,17);
+ doc.setFont("helvetica","normal");doc.setFontSize(11);doc.text(`${r.name} • ${brDate(r.start)} a ${brDate(r.end)}`,16,27);
+ title("Resumo");line("Total de ganhos",value(r.income));line("Total de gastos",value(r.expense));line("Lucro líquido",value(r.net),true);
+ title("Gastos por categoria");r.cats.forEach(c=>line(c.name,`${value(c.value)}  (${percent(c.value,r.expense)})`));
+ title("Ganhos por aplicativo ou origem");if(r.apps.length)r.apps.forEach(([n,v])=>line(n,value(v)));else line("Sem ganhos no período","-");
+ title("Reserva de emergência");line("Guardado no período (depósitos)",r.saved===null?"Indisponível":value(r.saved),true);
+ y+=8;doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(100,116,139);doc.text("Gerado em "+new Date().toLocaleString("pt-BR"),16,Math.min(y,290));
+ return doc;
+}
+$("export-pdf").onclick=()=>{if(!report)return;if(!window.jspdf){alert("A biblioteca de PDF não carregou. Verifique a internet e abra o app de novo.");return;}makePdf(report).save(`motogestor-${report.start}-a-${report.end}.pdf`);};
+["report-type","report-week","report-start","report-end"].forEach(i=>$(i).onchange=renderReport);
+$("report-week").value=$("report-start").value=$("report-end").value=today();
 $("report-month").onchange=renderReport;
 $("export-data").onclick=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),entries,shifts,vehicle_records:vehicles,settings,reserve_settings:reserve,reserve_deposits:deposits},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="motogestor-backup.json";a.click();URL.revokeObjectURL(a.href);};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));b.classList.add("active");["home","entries","shift","vehicle","reports","reserve","settings"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));if(b.dataset.tab==="reports")renderReport();});

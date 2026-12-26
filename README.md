@@ -1,4 +1,4 @@
-# MotoGestor 0.2
+# MotoGestor 0.3
 
 Versão inicial conectada ao Supabase.
 
